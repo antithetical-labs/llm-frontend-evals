@@ -676,8 +676,15 @@ def main() -> None:
                   fig_richness, fig_banned_vs_not,
                   fig_clusters, fig_grounding):
         print("wrote", build(rows).name)
-    for shot_build in (fig_exemplar, fig_bare_vs_nudge, fig_forbid_vs_direct):
-        print("wrote", shot_build().name)
+    from .sheets import SHOTS
+    if SHOTS.exists():
+        for shot_build in (fig_exemplar, fig_bare_vs_nudge, fig_forbid_vs_direct):
+            print("wrote", shot_build().name)
+    else:
+        # shots/ is 325 MB and derivable (python -m house_style.extract); the
+        # screenshot plates are theme-independent evidence, so a themed rerun
+        # of the charts does not need them.
+        print(f"skipped screenshot plates: {SHOTS} missing")
 
 
 if __name__ == "__main__":

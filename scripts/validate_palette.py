@@ -6,7 +6,8 @@ skill, was JavaScript, was never vendored here, and has since been deleted. An
 unverifiable claim in a repo whose whole argument is "measure it" is worse than
 no claim, so the check now lives with the thing it checks.
 
-    python scripts/validate_palette.py --ramp --surface "#0E0A09"
+    python scripts/validate_palette.py --ramp
+    python scripts/validate_palette.py --ramp --theme light
 
 Exits non-zero if any check fails, so it works in CI.
 """
@@ -18,8 +19,12 @@ import math
 import sys
 
 # One hue by construction, so a step's position in the ramp is its only meaning.
-RAMP = ["#6E372A", "#A3442F", "#DB5032", "#FF6E4C", "#FFA287", "#FFD2BF"]
-SURFACE = "#0E0A09"
+# Kept in step with house_style/style.py by hand, same as the dark ramp always was.
+RAMPS = {
+    "dark": ["#6E372A", "#A3442F", "#DB5032", "#FF6E4C", "#FFA287", "#FFD2BF"],
+    "light": ["#890B00", "#B61F00", "#E2390D", "#FE6847", "#FF9175", "#FFB9A6"],
+}
+SURFACES = {"dark": "#0E0A09", "light": "#F9F2F0"}
 
 # An ordinal ramp is read by comparing neighbours, so the binding constraints
 # are that the hue never wanders, lightness only ever climbs, adjacent steps are
@@ -78,8 +83,13 @@ def check(colours: list[str], surface: str) -> list[tuple[bool, str, str]]:
     results.append((smallest >= MIN_STEP_DL, "steps are distinguishable",
                     f"smallest gap {smallest:.3f}, floor {MIN_STEP_DL}"))
 
-    clearance = Ls[0] - sL
-    results.append((clearance >= MIN_SURFACE_DL, "darkest step clears the surface",
+    # The binding edge depends on the page: on a dark page the darkest step is
+    # the one that can dissolve, on a light page the palest one is.
+    if sL <= (Ls[0] + Ls[-1]) / 2:
+        clearance, edge = Ls[0] - sL, "darkest"
+    else:
+        clearance, edge = sL - Ls[-1], "palest"
+    results.append((clearance >= MIN_SURFACE_DL, f"{edge} step clears the surface",
                     f"dL {clearance:.3f} over {surface}, floor {MIN_SURFACE_DL}"))
     return results
 
@@ -89,11 +99,15 @@ def main() -> int:
     ap.add_argument("colours", nargs="*", help="hex colours, light end last")
     ap.add_argument("--ramp", action="store_true",
                     help="check the ramp in house_style/style.py")
-    ap.add_argument("--surface", default=SURFACE,
+    ap.add_argument("--theme", default="dark", choices=sorted(RAMPS),
+                    help="which theme's ramp and surface to default to")
+    ap.add_argument("--surface", default=None,
                     help="page colour the ramp is drawn on")
     args = ap.parse_args()
+    if args.surface is None:
+        args.surface = SURFACES[args.theme]
 
-    colours = RAMP if args.ramp or not args.colours else args.colours
+    colours = RAMPS[args.theme] if args.ramp or not args.colours else args.colours
     print(f"{len(colours)} steps on {args.surface}: {' '.join(colours)}\n")
     results = check(colours, args.surface)
     for ok, name, detail in results:

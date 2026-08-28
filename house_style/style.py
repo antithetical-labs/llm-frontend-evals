@@ -3,18 +3,27 @@
 Colours come from DESIGN.md in the site repo, which is the single source of
 truth -- they are OKLCH there and sRGB here, but nothing is invented.
 
-The sequential ramp is validated, not eyeballed, and the validator is in this
-repo so the claim can be rechecked rather than taken on faith:
+Two themes. CHART_THEME=dark (default) is the site's own near-black; the
+charts publish on it. CHART_THEME=light is the same hue on paper, for the
+rooms that render on white: Substack teasers, email, social embeds. The
+light chrome mirrors the dark chrome's OKLCH lightness ladder around
+paper, and the light accent is the dark ramp's #DB5032 rather than a new
+colour, because #FF5732 falls under 3:1 on paper.
+
+Both sequential ramps are validated, not eyeballed, and the validator is
+in this repo so the claim can be rechecked rather than taken on faith:
 
     python scripts/validate_palette.py --ramp
-    -> ALL CHECKS PASS (one hue, monotone L, visible gaps, darkest step clears
-       the surface)
+    python scripts/validate_palette.py --ramp --theme light
+    -> ALL CHECKS PASS (one hue, monotone L, visible gaps, the step nearest
+       the surface still clears it)
 
 The dark end deliberately sits *above* the page background rather than equal to
 it. Zero-attention cells and the causal mask must not look the same: the mask is
 "no data" and gets the surface, the lowest data step gets the ramp's first step.
 """
 
+import os
 from pathlib import Path
 
 import matplotlib as mpl
@@ -23,19 +32,39 @@ from matplotlib.colors import LinearSegmentedColormap
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
-# --- brand tokens (DESIGN.md, OKLCH -> sRGB) ------------------------------
-BG = "#0E0A09"       # --neutral-950, page background; also the causal mask
-SURFACE = "#171312"  # --neutral-900, raised surface
-HAIR = "#3C3735"     # --neutral-600, hairline borders
-MUTED = "#8C8482"    # --neutral-400, muted text (>=4.5:1 on bg)
-TEXT = "#F4EDEB"     # --neutral-100, primary text
-ACCENT = "#FF5732"   # --accent, coral
+# --- brand tokens (DESIGN.md, OKLCH -> sRGB), one set per theme -----------
+# Ramp steps sit far enough from each theme's page that the step nearest the
+# surface stays a mark; that is the edge the validator protects.
+THEMES = {
+    "dark": dict(
+        BG="#0E0A09",       # --neutral-950, page background; also the causal mask
+        SURFACE="#171312",  # --neutral-900, raised surface
+        HAIR="#3C3735",     # --neutral-600, hairline borders
+        MUTED="#8C8482",    # --neutral-400, muted text (>=4.5:1 on bg)
+        TEXT="#F4EDEB",     # --neutral-100, primary text
+        ACCENT="#FF5732",   # --accent, coral
+        RAMP=["#6E372A", "#A3442F", "#DB5032", "#FF6E4C", "#FFA287", "#FFD2BF"],
+    ),
+    "light": dict(
+        BG="#F9F2F0",       # paper, tinted to the coral hue like every neutral
+        SURFACE="#EEE6E3",
+        HAIR="#D3CCCA",
+        MUTED="#605957",
+        TEXT="#0E0A09",
+        ACCENT="#DB5032",   # the dark ramp's mid step; #FF5732 is <3:1 on paper
+        RAMP=["#890B00", "#B61F00", "#E2390D", "#FE6847", "#FF9175", "#FFB9A6"],
+    ),
+}
 
-# --- validated sequential ramp, hue locked to 34 --------------------------
-# For any ordinal/categorical use (tiers, buckets, discrete steps). Its dark end
-# is deliberately lifted off the background so the lowest *category* stays
-# visible, which is what the validator's light-end check is protecting.
-RAMP = ["#6E372A", "#A3442F", "#DB5032", "#FF6E4C", "#FFA287", "#FFD2BF"]
+THEME = os.environ.get("CHART_THEME", "dark")
+_T = THEMES[THEME]
+BG = _T["BG"]
+SURFACE = _T["SURFACE"]
+HAIR = _T["HAIR"]
+MUTED = _T["MUTED"]
+TEXT = _T["TEXT"]
+ACCENT = _T["ACCENT"]
+RAMP = _T["RAMP"]
 
 # For the continuous heatmaps, the ramp is anchored at the background instead.
 # This deliberately fails the validator's light-end contrast check, and the
@@ -45,7 +74,9 @@ RAMP = ["#6E372A", "#A3442F", "#DB5032", "#FF6E4C", "#FFA287", "#FFD2BF"]
 # should look the same. Anchoring above the background instead made every
 # near-zero cell glow, which read as attention that is not there. A chart that
 # fails a check for a stated reason beats one that passes and misleads.
-ATTN_CMAP = LinearSegmentedColormap.from_list("attn", [BG] + RAMP)
+# On paper the direction flips: more attention reads as more ink, not more glow.
+_attn_steps = [BG] + (RAMP if THEME == "dark" else list(reversed(RAMP)))
+ATTN_CMAP = LinearSegmentedColormap.from_list("attn", _attn_steps)
 ATTN_CMAP.set_bad(BG)
 
 # Attention is extremely peaked, so the colour scale is gamma-compressed. That
